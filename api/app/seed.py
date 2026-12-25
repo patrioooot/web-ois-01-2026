@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.models import Club, Event, Registration, Room, User
+from app.models import Club, Event, Registration, Room, Tag, User
 
 TOMSK = timezone(timedelta(hours=7))
 
@@ -63,6 +63,20 @@ def main() -> None:
             starts_at=nov(20, 18, 30), ends_at=nov(20, 19, 30), capacity=30, status="cancelled",
         )
         session.add_all([yandex, tournament, git, stalker, cancelled])
+
+        # Теги: четыре штуки, id не указываем — его выдаёт identity.
+        tag_lecture = Tag(name="лекция")
+        tag_it = Tag(name="IT")
+        tag_tournament = Tag(name="турнир")
+        tag_cinema = Tag(name="кино")
+        session.add_all([tag_lecture, tag_it, tag_tournament, tag_cinema])
+
+        # Раскладка тегов: лекция про Яндекс — «лекция» и «IT», мастер-класс по Git — «IT»,
+        # турнир — «турнир», показ фильма — «кино».
+        yandex.tags = [tag_lecture, tag_it]
+        git.tags = [tag_it]
+        tournament.tags = [tag_tournament]
+        stalker.tags = [tag_cinema]
 
         session.add_all([
             Registration(event=yandex, user=anna),

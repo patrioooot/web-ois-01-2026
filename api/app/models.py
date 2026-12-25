@@ -12,7 +12,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import ExcludeConstraint
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from app.db import Base
 
@@ -21,6 +21,18 @@ club_organizers = Table(
     Base.metadata,
     Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
     Column("club_id", ForeignKey("clubs.id", ondelete="CASCADE"), primary_key=True),
+)
+
+# Связь многие-ко-многим «мероприятие — тег»: у мероприятия несколько тегов,
+# один тег стоит у многих мероприятий. Удалили мероприятие или тег — строки
+# связи уходят каскадом, сами теги при удалении мероприятия остаются.
+event_tags = Table(
+    "event_tags",
+    Base.metadata,
+    Column("event_id", ForeignKey("events.id", ondelete="CASCADE"), primary_key=True),
+    Column("tag_id", ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True),
+    # Запрос «мероприятия с тегом» идёт от тега, поэтому отдельный индекс по tag_id.
+    Index("event_tags_tag_id_idx", "tag_id"),
 )
 
 
@@ -54,6 +66,22 @@ class Club(Base):
 
     organizers: Mapped[list[User]] = relationship(
         secondary=club_organizers, back_populates="clubs"
+    )
+
+
+class Tag(Base):
+    __tablename__ = "tags"
+    __table_args__ = (
+        CheckConstraint("length(btrim(name)) > 0", name="name_not_blank"),
+        # Тег с одним названием существует один раз; регистр не различаем, как у email.
+        Index("tags_name_key", func.lower(text("name")), unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    name: Mapped[str]
+
+    events: Mapped[list["Event"]] = relationship(
+        secondary=event_tags, back_populates="tags"
     )
 
 
@@ -102,6 +130,12 @@ class Event(Base):
     club: Mapped[Club] = relationship()
     room: Mapped[Room] = relationship()
     author: Mapped[User] = relationship()
+    tags: Mapped[list[Tag]] = relationship(secondary=event_tags, back_populates="events")
+
+    # Не колонка таблицы: значение подставляет запрос, который читает мероприятия
+    # (with_expression(Event.free_seats, Event.capacity - TAKEN) в routers/events.py).
+    # Так free_seats приезжает в той же выборке, что и сами мероприятия, — без N+1.
+    free_seats: Mapped[int | None] = query_expression()
 
 
 class Registration(Base):

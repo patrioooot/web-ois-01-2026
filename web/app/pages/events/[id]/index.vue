@@ -3,6 +3,7 @@ import type { EventItem } from '~/types/api'
 
 const route = useRoute()
 const config = useRuntimeConfig()
+const user = useUser()
 
 const { data: event, error, refresh } = await useFetch<EventItem>(() => `/api/events/${route.params.id}`)
 
@@ -21,6 +22,8 @@ const STATUS: Record<string, string> = {
   rejected: 'Отклонено',
   cancelled: 'Отменено',
 }
+
+const canEdit = computed(() => (event.value ? canManageEvent(user.value, event.value) : false))
 
 const when = computed(() =>
     event.value ? `${formatDate(event.value.starts_at)}, ${formatTimeRange(event.value.starts_at, event.value.ends_at)}` : '',
@@ -65,6 +68,12 @@ useSeoMeta({
 
     <p class="event__description">{{ event.description }}</p>
 
+    <p v-if="canEdit" class="event__actions">
+      <NuxtLink :to="`/events/${event.id}/edit`" class="button">Изменить</NuxtLink>
+    </p>
+
     <RegisterButton v-if="event.status === 'published'" :event="event" @changed="refresh()" />
+
+    <EventParticipants v-if="canEdit" :event="event" />
   </article>
 </template>

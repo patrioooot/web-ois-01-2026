@@ -65,3 +65,41 @@ CREATE TABLE registrations (
 
 CREATE UNIQUE INDEX registrations_one_active on registrations (event_id, user_id)
     WHERE status = 'active';
+
+
+-- Таги мероприятий: один тег — одна строка в tags, связь многие-ко-многим через event_tags.
+CREATE TABLE tags (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name        text NOT NULL,
+
+    CONSTRAINT tags_name_not_blank CHECK (length(btrim(name)) > 0)
+);
+
+-- Тег с одним названием существует один раз; регистр не различаем, как у email пользователей.
+CREATE UNIQUE INDEX tags_name_key ON tags (lower(name));
+
+CREATE TABLE event_tags (
+    event_id    bigint NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+    tag_id      bigint NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+
+    CONSTRAINT event_tags_pkey PRIMARY KEY (event_id, tag_id)
+);
+
+-- Запрос «мероприятия с тегом» идёт от тега, поэтому отдельный индекс по tag_id.
+CREATE INDEX event_tags_tag_id_idx ON event_tags (tag_id);
+
+-- Отзывы: оценка 1..5, один отзыв от студента на мероприятие.
+-- Удалили мероприятие или пользователя — отзывы уходят вместе с ними.
+CREATE TABLE reviews (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    event_id    bigint NOT NULL,
+    user_id     bigint NOT NULL,
+    rating      smallint NOT NULL,
+    text        text NOT NULL DEFAULT '',
+    created_at  timestamptz NOT NULL DEFAULT now(),
+
+    CONSTRAINT reviews_rating_range CHECK (rating BETWEEN 1 AND 5),
+    CONSTRAINT reviews_event_user_key UNIQUE (event_id, user_id),
+    CONSTRAINT reviews_event_id_fkey FOREIGN KEY (event_id) REFERENCES events (id) ON DELETE CASCADE,
+    CONSTRAINT reviews_user_id_fkey FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);

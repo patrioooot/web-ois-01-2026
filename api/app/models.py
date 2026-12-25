@@ -11,7 +11,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ExcludeConstraint
+from sqlalchemy.dialects.postgresql import ExcludeConstraint, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -148,3 +148,39 @@ class AuthSession(Base):
     expires_at: Mapped[datetime]
 
     user: Mapped[User] = relationship()
+
+
+class LoginAttempt(Base):
+    """Неудачная попытка входа: по ней считается лимит за последние 15 минут."""
+
+    __tablename__ = "login_attempts"
+    __table_args__ = (
+        Index("login_attempts_email_attempted_at_idx", "email", "attempted_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    email: Mapped[str]
+    attempted_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class AuditLog(Base):
+    """Журнал действий администратора: кто, что, когда и с какими значениями."""
+
+    __tablename__ = "audit_log"
+    __table_args__ = (Index("audit_log_created_at_idx", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Администратора может и не быть (запись остаётся, даже если пользователя удалили).
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    action: Mapped[str]
+    identity: Mapped[str]
+    object_pk: Mapped[str | None]
+    changes: Mapped[dict | None] = mapped_column(JSONB)
+
+    user: Mapped[User | None] = relationship()
+
+    def __str__(self) -> str:
+        return f"{self.created_at:%d.%m.%Y %H:%M} {self.action} {self.identity} #{self.object_pk}"

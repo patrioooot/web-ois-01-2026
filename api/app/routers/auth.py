@@ -4,8 +4,9 @@ from fastapi import APIRouter, status, HTTPException, Response, Request
 from sqlalchemy import select, func, delete
 from sqlalchemy.exc import IntegrityError
 
+from app.attempts import normalize_email, record_failure, retry_after_minutes
 from app.auth import CurrentUser
-from app.schemas import ErrorResponse, UserRead, RegisterRequest, LoginRequest
+from app.schemas import ErrorResponse, UserRead, RegisterRequest, LoginRequest, PasswordChangeRequest
 from app.db import SessionDep, violated_constraint
 from app.models import User, AuthSession
 from app.security import (
@@ -47,14 +48,25 @@ def register(payload: RegisterRequest, session: SessionDep):
     "/login",
     response_model=UserRead,
     status_code=status.HTTP_201_CREATED,
-    responses={401: {"model": ErrorResponse, "description": "Неверный логин или пароль"}},
+    responses={
+        401: {"model": ErrorResponse, "description": "Неверный логин или пароль"},
+        429: {"model": ErrorResponse, "description": "Больше 5 неудачных попыток за 15 минут"},
+    },
     summary="Вход",
 )
 def login(payload: LoginRequest, response: Response, session: SessionDep):
-    user = session.scalars(
-        select(User).where(func.lower(User.email) == payload.email.strip().lower())
-    ).first()
+    email = normalize_email(payload.email)
+    wait = retry_after_minutes(session, email)
+    if wait is not None:
+        # Лимит проверяется до пароля: при 429 не важно, верный он или нет.
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Слишком много попыток, попробуйте через {wait} минут",
+            headers={"Retry-After": str(wait * 60)},
+        )
+    user = session.scalars(select(User).where(func.lower(User.email) == email)).first()
     if not verify_password(user.password_hash if user else None, payload.password):
+        record_failure(session, email)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный email или пароль")
     if not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный email или пароль")
@@ -91,6 +103,36 @@ def logout(request: Request, response: Response, user: CurrentUser, session: Ses
     session.execute(delete(AuthSession).where(AuthSession.token_hash == token_digest(token)))
     session.commit()
     response.delete_cookie(SESSION_COOKIE, httponly=True, secure=COOKIE_SECURE, samesite="lax")
+
+@router.post(
+    "/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **UNAUTHORIZED,
+        400: {"model": ErrorResponse, "description": "Старый пароль неверен"},
+    },
+    summary="Сменить пароль",
+)
+def change_password(payload: PasswordChangeRequest, request: Request, user: CurrentUser, session: SessionDep):
+    """Меняет пароль вошедшего пользователя и закрывает все его чужие сессии.
+
+    Текущая сессия (по cookie этого запроса) остаётся, остальные строки session
+    пользователя удаляются: украденная или забытая на чужом устройстве сессия
+    после смены пароля перестаёт работать.
+    """
+    if not verify_password(user.password_hash, payload.old_password):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Старый пароль неверен")
+
+    token = request.cookies.get(SESSION_COOKIE, "")
+    user.password_hash = hash_password(payload.new_password)
+    session.execute(
+        delete(AuthSession).where(
+            AuthSession.user_id == user.id,
+            AuthSession.token_hash != token_digest(token),
+        )
+    )
+    session.commit()
+
 
 @router.get("/me", response_model=UserRead, responses=UNAUTHORIZED, summary="Кто я")
 def me(user: CurrentUser):

@@ -2,17 +2,35 @@
 import type { Club, EventPage } from '~/types/api'
 
 const PAGE_SIZE = 6
+const DAYS_WINDOW = 7
 
 const route = useRoute()
 const config = useRuntimeConfig()
 
 const clubId = computed(() => Number(route.query.club) || undefined)
 const page = computed(() => Math.max(1, Number(route.query.page) || 1))
+const onlySoon = computed(() => Number(route.query.days) === DAYS_WINDOW)
+
+// «Сегодня» — по Томску, а не по часам сервера или браузера.
+// en-CA даёт дату вида 2026-10-16, одинаковую на сервере и в браузере.
+const isoDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tomsk' })
+function tomskDate(offsetDays: number): string {
+  return isoDate.format(new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000))
+}
+
+const dateFrom = computed(() => (onlySoon.value ? tomskDate(0) : undefined))
+const dateTo = computed(() => (onlySoon.value ? tomskDate(DAYS_WINDOW) : undefined))
 
 const { data: clubs } = await useFetch<Club[]>('/api/clubs')
 
 const { data: afisha, error } = await useFetch<EventPage>('/api/events', {
-  query: { club_id: clubId, page, size: PAGE_SIZE },
+  query: {
+    club_id: clubId,
+    date_from: dateFrom,
+    date_to: dateTo,
+    page,
+    size: PAGE_SIZE,
+  },
 })
 
 if (error.value) {
@@ -21,9 +39,10 @@ if (error.value) {
 
 const pages = computed(() => Math.ceil((afisha.value?.total ?? 0) / PAGE_SIZE))
 
-function afishaLink(club?: number, toPage = 1) {
+function afishaLink(club: number | null = clubId.value, toPage = 1, soon = onlySoon.value) {
   const query: Record<string, string> = {}
   if (club) query.club = String(club)
+  if (soon) query.days = String(DAYS_WINDOW)
   if (toPage > 1) query.page = String(toPage)
   return { path: '/', query }
 }
@@ -46,20 +65,33 @@ useSeoMeta({
   <div>
     <h1>Афиша</h1>
 
-    <nav class="filters" aria-label="Клубы">
-      <NuxtLink :to="afishaLink()" class="chip" :class="{ 'chip--active': !clubId }">Все</NuxtLink>
-      <NuxtLink
-        v-for="club in clubs"
-        :key="club.id"
-        :to="afishaLink(club.id)"
-        class="chip"
-        :class="{ 'chip--active': club.id === clubId }"
-      >
-        {{ club.name }}
-      </NuxtLink>
-    </nav>
+    <div class="toolbar">
+      <nav class="filters" aria-label="Клубы">
+        <NuxtLink :to="afishaLink(null)" class="chip" :class="{ 'chip--active': !clubId }">Все</NuxtLink>
+        <NuxtLink
+          v-for="club in clubs"
+          :key="club.id"
+          :to="afishaLink(club.id)"
+          class="chip"
+          :class="{ 'chip--active': club.id === clubId }"
+        >
+          {{ club.name }}
+        </NuxtLink>
+      </nav>
 
-    <p v-if="!afisha?.items.length" class="empty">Здесь пока пусто — загляните позже.</p>
+      <nav class="filters" aria-label="Даты">
+        <NuxtLink :to="afishaLink(clubId, 1, false)" class="chip" :class="{ 'chip--active': !onlySoon }">
+          Все даты
+        </NuxtLink>
+        <NuxtLink :to="afishaLink(clubId, 1, true)" class="chip" :class="{ 'chip--active': onlySoon }">
+          Ближайшие 7 дней
+        </NuxtLink>
+      </nav>
+    </div>
+
+    <p v-if="!afisha?.items.length" class="empty">
+      {{ onlySoon ? 'В ближайшие 7 дней мероприятий нет.' : 'Здесь пока пусто — загляните позже.' }}
+    </p>
 
     <div v-else class="grid">
       <EventCard v-for="event in afisha.items" :key="event.id" :event="event" />

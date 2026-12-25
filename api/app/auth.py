@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import Request, HTTPException, status, Depends
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 
 from app.db import SessionDep
 from app.models import User, AuthSession, Club
@@ -11,7 +12,7 @@ from app.security import SESSION_COOKIE, token_digest
 def get_current_user(request: Request, session: SessionDep) -> User:
     token = request.cookies.get(SESSION_COOKIE)
     if token:
-        auth = session.scalars(select(AuthSession).where(
+        auth = session.scalars(select(AuthSession).options(joinedload(AuthSession.user)).where(
             AuthSession.token_hash == token_digest(token),
             AuthSession.expires_at > datetime.now(timezone.utc)
         )).first()

@@ -82,3 +82,45 @@ def list_participants(event_id: int, user: CurrentUser, session: SessionDep):
         {"user_id": u.id, "full_name": u.full_name, "email": u.email, "created_at": r.created_at}
         for r, u in rows
     ]
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **UNAUTHORIZED,
+        **NOT_FOUND,
+        409: {"model": ErrorResponse, "description": "Мероприятие уже началось (BR-5)"},
+    },
+    summary="Отменить свою запись",
+)
+def cancel_my_registration(event_id: int, user: CurrentUser, session: SessionDep):
+    """BR-5: отменить запись можно только до начала мероприятия.
+
+    Пользователь отменяет только свою запись — id пользователя берётся из сессии,
+    а не из пути, поэтому подставить чужой id нельзя. Строка регистрации не удаляется:
+    у неё меняется status на 'cancelled', поэтому студент может записаться снова
+    (частичный уникальный индекс registrations_one_active смотрит только на status = 'active').
+    """
+    event = session.get(Event, event_id)
+    if event is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Мероприятие не найдено")
+
+    registration = session.scalars(
+        select(Registration).where(
+            Registration.event_id == event_id,
+            Registration.user_id == user.id,
+            Registration.status == "active",
+        )
+    ).first()
+    if registration is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Активной записи нет")
+
+    if event.starts_at <= datetime.now(timezone.utc):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Мероприятие уже началось — отменить запись нельзя",
+        )
+
+    registration.status = "cancelled"
+    session.commit()

@@ -90,6 +90,18 @@ class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=200, examples=["Иванов Иван"])
     password: str = Field(min_length=15, max_length=128, examples=["correct password"])
 
+class PasswordChangeRequest(BaseModel):
+    old_password: str = Field(examples=["webois-demo"])
+    new_password: str = Field(min_length=15, max_length=128, examples=["correct password"])
+
+
+class MyRegistration(BaseModel):
+    event_id: int
+    title: str
+    starts_at: AwareDatetime
+    room: str
+
+
 class LoginRequest(BaseModel):
     email: str = Field(examples=["new.student@tsu.ru"])
     password: str = Field(examples=["correct password"])

@@ -106,6 +106,16 @@ a.button { display: inline-block; text-decoration: none; }
 
 .register { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 24px; }
 .register__status { margin: 0; color: var(--accent-ink); font-weight: 600; }
+.event__actions { margin: 16px 0 0; }
+.form__switch { margin: 0; color: var(--muted); }
+.participants { max-width: 720px; margin-top: 32px; }
+.participants h2 { font-size: 1.25rem; margin: 0 0 12px; }
+.participants__list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.participants__item {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+  padding: 10px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.participants__time { color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
 .badge {
   display: inline-block; margin: 0 0 16px; padding: 4px 12px; border-radius: 999px;
   background: #fdeee6; color: var(--warn); font-weight: 600;

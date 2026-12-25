@@ -43,7 +43,7 @@ useSeoMeta({
 <template>
   <article v-if="event" class="event">
     <NuxtLink to="/" class="back">← Вся афиша</NuxtLink>
-    <p class="card__club">{{ event.club?.name }}</p>
+    <NuxtLink :to="`/clubs/${event.club.slug}`" class="card__club">{{ event.club.name }}</NuxtLink>
     <h1>{{ event.title }}</h1>
 
     <dl class="facts">

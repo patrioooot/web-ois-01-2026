@@ -6,7 +6,7 @@ defineProps<{ event: EventItem }>()
 
 <template>
   <article class="card">
-    <p class="card__club">{{ event.club?.name }}</p>
+    <NuxtLink :to="`/clubs/${event.club.slug}`" class="card__club">{{ event.club.name }}</NuxtLink>
     <h2 class="card__title">
       <NuxtLink :to="`/events/${event.id}`">{{ event.title }}</NuxtLink>
     </h2>

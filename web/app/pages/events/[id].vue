@@ -30,6 +30,10 @@ const description = computed(() =>
     event.value ? `${when.value}, ${event.value.room.name}. ${event.value.description}` : '',
 )
 
+// статус может поменяться на глазах: админка отменила или отклонила — поток seats
+const status = useEventStatus(() => event.value ?? { id: 0, status: '' })
+const viewers = useViewers(() => route.params.id)
+
 useSeoMeta({
   title: () => event.value?.title,
   description,
@@ -63,6 +67,9 @@ useSeoMeta({
 
     <p class="event__description">{{ event.description }}</p>
 
-    <RegisterButton v-if="event.status === 'published'" :event="event" @changed="refresh()" />
+    <p class="event__viewers">Сейчас смотрят: {{ viewers ?? … }}</p>
+
+    <p v-if="status !== 'published'" class="badge">{{ STATUS[status] ?? 'Запись закрыта' }}</p>
+    <RegisterButton v-if="status === 'published'" :event="event" @changed="refresh()" />
   </article>
 </template>

@@ -116,3 +116,11 @@ a.button { display: inline-block; text-decoration: none; }
   display: inline-block; margin: 0 0 16px; padding: 4px 12px; border-radius: 999px;
   background: #fdeee6; color: var(--warn); font-weight: 600;
 }
+
+/* Поток: «Сейчас смотрят» */
+.event__viewers { color: var(--muted); margin: 0 0 16px; }
+
+/* Поток: индикатор связи в шапке */
+.header__conn { white-space: nowrap; }
+.header__conn--on { color: #8ce99a; }
+.header__conn--off { color: #ffc078; }
